@@ -48,6 +48,9 @@ export function createCarState(carDef, driverName, isPlayer, gridSlot, track, li
     shakeImpulse: 0,
     surface: SURFACE.ASPHALT,
     trackIndex: slot.index,
+    elev: track.samples[slot.index].elev,
+    slope: track.samples[slot.index].slope,
+    bank: track.samples[slot.index].bank,
     lateralOffset: 0,
     lastS: track.samples[slot.index].s,
     lap: 1,
@@ -71,6 +74,9 @@ export function stepCarPhysics(car, controls, track, dt, particles) {
   car.trackIndex = proj.index;
   car.lateralOffset = proj.d;
   car.surface = proj.surface;
+  car.elev += (proj.elev - car.elev) * Math.min(1, dt * 16);
+  car.slope += (proj.slope - car.slope) * Math.min(1, dt * 12);
+  car.bank += (proj.bank - car.bank) * Math.min(1, dt * 10);
 
   const fx = Math.cos(car.angle);
   const fy = Math.sin(car.angle);
@@ -180,7 +186,7 @@ export function stepCarPhysics(car, controls, track, dt, particles) {
         car.shakeImpulse = Math.min(1, car.shakeImpulse + 0.55);
         const contactX = car.x + after.nx * side * (car.def.width * 0.45);
         const contactY = car.y + after.ny * side * (car.def.width * 0.45);
-        emitSparks(particles, contactX, contactY, -after.tx, -after.ty, 9);
+        emitSparks(particles, contactX, contactY, -after.tx, -after.ty, 9, car.elev + 0.5);
       }
     }
   }
@@ -194,7 +200,8 @@ export function stepCarPhysics(car, controls, track, dt, particles) {
       -car.vy * 0.15,
       'rgba(214, 191, 152, 0.55)',
       7,
-      0.38
+      0.38,
+      car.elev + 0.4
     );
   } else if (proj.surface === SURFACE.WET && Math.hypot(car.vx, car.vy) > 170 && Math.random() < 0.55) {
     emitSmoke(
@@ -205,7 +212,8 @@ export function stepCarPhysics(car, controls, track, dt, particles) {
       -car.vy * 0.18,
       'rgba(186, 230, 253, 0.45)',
       5,
-      0.26
+      0.26,
+      car.elev + 0.3
     );
   }
 

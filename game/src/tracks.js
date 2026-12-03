@@ -9,18 +9,23 @@ export const TRACKS = [
     recordSec: 74.8,
     roadWidth: 210,
     runoffWidth: 42,
+    waterLevel: -2.4,
     theme: {
       ground: '#c9a96e',
       grass: '#3d6b47',
-      water: '#15758f',
-      waterDeep: '#0d4f66',
+      water: '#136f8a',
+      waterDeep: '#0a4459',
       asphalt: '#2a2e39',
       asphaltEdge: '#e8edf5',
       kerbA: '#dc2626',
       kerbB: '#f8fafc',
       gravel: '#d9c29c',
       wall: '#cbd5e1',
-      ambient: 'rgba(255, 178, 92, 0.08)',
+      skyTop: '#c2512a',
+      skyMid: '#e88246',
+      skyHorizon: '#f4b56a',
+      fogColor: '#e89558',
+      sunColor: '#fff1c1',
     },
     points: [
       { x: -720, y: 540 },
@@ -55,7 +60,6 @@ export const TRACKS = [
         { x: 950, y: 900, angle: 0.15 },
         { x: -1580, y: 780, angle: -0.25 },
       ],
-      coastSide: 'south-east',
     },
   },
   {
@@ -66,6 +70,7 @@ export const TRACKS = [
     recordSec: 79.2,
     roadWidth: 196,
     runoffWidth: 38,
+    waterLevel: -3.5,
     theme: {
       ground: '#3c523b',
       grass: '#2c422c',
@@ -77,7 +82,11 @@ export const TRACKS = [
       kerbB: '#18181b',
       gravel: '#8c8a82',
       wall: '#94a3b8',
-      ambient: 'rgba(186, 230, 253, 0.06)',
+      skyTop: '#2b5882',
+      skyMid: '#6ba3c8',
+      skyHorizon: '#c5e2f2',
+      fogColor: '#a6cde2',
+      sunColor: '#fffbe6',
     },
     points: [
       { x: -780, y: 540 },
@@ -124,6 +133,7 @@ export const TRACKS = [
     recordSec: 76.5,
     roadWidth: 204,
     runoffWidth: 32,
+    waterLevel: -1.8,
     theme: {
       ground: '#161b26',
       grass: '#1e2636',
@@ -135,7 +145,11 @@ export const TRACKS = [
       kerbB: '#ec4899',
       gravel: '#334155',
       wall: '#475569',
-      ambient: 'rgba(14, 165, 233, 0.08)',
+      skyTop: '#060a14',
+      skyMid: '#0f1c33',
+      skyHorizon: '#1d3557',
+      fogColor: '#12223a',
+      sunColor: '#dbeafe',
     },
     points: [
       { x: -780, y: 500 },
@@ -202,6 +216,21 @@ function inRange(s, range) {
   return range !== null && s >= range[0] && s <= range[1];
 }
 
+function computeElevation(trackDef, s) {
+  const twoPi = Math.PI * 2;
+  if (trackDef.biome === 'coast') {
+    return 1.2 + (1 - Math.cos(s * twoPi * 2)) * 2.4 + Math.sin(s * twoPi * 3) * 1.1;
+  }
+  if (trackDef.biome === 'alpine') {
+    const base = 3.5 + (1 - Math.cos(s * twoPi)) * 7.5 + Math.sin(s * twoPi * 3) * 1.6;
+    const bridgeBoost = inRange(s, trackDef.bridgeRange)
+      ? Math.sin(((s - trackDef.bridgeRange[0]) / (trackDef.bridgeRange[1] - trackDef.bridgeRange[0])) * Math.PI) * 3.5
+      : 0;
+    return base + bridgeBoost;
+  }
+  return 1.2 + (1 - Math.cos(s * twoPi * 2)) * 1.6;
+}
+
 export function buildTrack(trackDef) {
   const pts = trackDef.points;
   const n = pts.length;
@@ -240,10 +269,14 @@ export function buildTrack(trackDef) {
     const frac = (targetDist - cumLen[denseIdx]) / segLen;
     const a = dense[denseIdx];
     const b = dense[(denseIdx + 1) % dense.length];
+    const s = i / sampleCount;
     samples.push({
       x: a.x + (b.x - a.x) * frac,
       y: a.y + (b.y - a.y) * frac,
-      s: i / sampleCount,
+      s,
+      elev: computeElevation(trackDef, s),
+      slope: 0,
+      bank: 0,
       tx: 1,
       ty: 0,
       nx: 0,
@@ -273,6 +306,7 @@ export function buildTrack(trackDef) {
     curr.ty = dy / len;
     curr.nx = -curr.ty;
     curr.ny = curr.tx;
+    curr.slope = Math.max(-0.22, Math.min(0.22, (next.elev - prev.elev) / (len * 0.1)));
 
     if (curr.x < minX) minX = curr.x;
     if (curr.x > maxX) maxX = curr.x;
@@ -288,6 +322,7 @@ export function buildTrack(trackDef) {
     const angle = Math.acos(dot) * (cross >= 0 ? 1 : -1);
     const curr = samples[i];
     curr.curvature = angle;
+    curr.bank = Math.max(-0.12, Math.min(0.12, angle * 0.35));
     curr.kerbLeft = angle < -0.095;
     curr.kerbRight = angle > 0.095;
     curr.isBridge = inRange(curr.s, trackDef.bridgeRange);
@@ -330,25 +365,30 @@ function generateBiomeTrees(trackDef, samples, minX, maxX, minY, maxY) {
     return seed / 4294967296;
   };
   const clearance = trackDef.roadWidth * 0.5 + trackDef.runoffWidth + 88;
-  const count = trackDef.biome === 'night' ? 35 : 95;
+  const count = trackDef.biome === 'night' ? 32 : 115;
 
-  for (let attempt = 0; attempt < 900 && trees.length < count; attempt += 1) {
-    const x = minX - 420 + rand() * (maxX - minX + 840);
-    const y = minY - 420 + rand() * (maxY - minY + 840);
+  for (let attempt = 0; attempt < 950 && trees.length < count; attempt += 1) {
+    const x = minX - 440 + rand() * (maxX - minX + 880);
+    const y = minY - 440 + rand() * (maxY - minY + 880);
     if (trackDef.biome === 'coast' && x > 820 && y > 380) continue;
 
     let minDistSq = Infinity;
+    let nearestElev = 0;
     for (let i = 0; i < samples.length; i += 4) {
       const dx = x - samples[i].x;
       const dy = y - samples[i].y;
       const d2 = dx * dx + dy * dy;
-      if (d2 < minDistSq) minDistSq = d2;
+      if (d2 < minDistSq) {
+        minDistSq = d2;
+        nearestElev = samples[i].elev;
+      }
     }
     if (minDistSq > clearance * clearance) {
       trees.push({
         x,
         y,
-        r: 18 + rand() * 16,
+        elev: Math.max(trackDef.waterLevel + 1.0, nearestElev - 0.8),
+        r: 18 + rand() * 18,
         shade: rand(),
       });
     }
@@ -410,6 +450,9 @@ export function projectPointToTrack(track, x, y, hintIdx = -1) {
     index: bestIdx,
     s: sp.s,
     d,
+    elev: sp.elev,
+    slope: sp.slope,
+    bank: sp.bank,
     tx: sp.tx,
     ty: sp.ty,
     nx: sp.nx,

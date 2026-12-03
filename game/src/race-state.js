@@ -1,33 +1,45 @@
 import { COUNTDOWN_SECONDS, TOTAL_LAPS } from './config.js';
 import { getCarById, RIVALS } from './cars.js';
 import { computeAiControls } from './ai-rivals.js';
+import { commitGhostLap, createGhostRecorder, recordGhostSample, sampleGhostPose } from './ghost.js';
 import { createParticleSystem, emitConfetti, stepParticles } from './particles.js';
 import { createCarState, resolveCarCollisions, stepCarPhysics } from './physics.js';
 import { updateSlipstream } from './drift.js';
 import { buildTrack, TRACKS } from './tracks.js';
 
-export function createRaceState(trackId = 'coraline-bay', carId = 'solaris-gt9', mode = 'menu') {
+export function createRaceState(
+  trackId = 'coraline-bay',
+  carId = 'solaris-gt9',
+  mode = 'menu',
+  raceMode = 'gp'
+) {
   const trackDef = TRACKS.find((t) => t.id === trackId) ?? TRACKS[0];
   const track = buildTrack(trackDef);
   const playerDef = getCarById(carId);
 
   const cars = [];
-  for (let i = 0; i < 5; i += 1) {
-    const rival = RIVALS[i];
-    const rDef = getCarById(rival.carId);
-    cars.push(createCarState(rDef, rival.name, false, i, track, rival));
+  if (raceMode === 'gp' || mode === 'menu') {
+    for (let i = 0; i < 5; i += 1) {
+      const rival = RIVALS[i];
+      const rDef = getCarById(rival.carId);
+      cars.push(createCarState(rDef, rival.name, false, i, track, rival));
+    }
   }
-  const player = createCarState(playerDef, 'YOU', true, 5, track);
+  const player = createCarState(playerDef, 'YOU', true, cars.length, track);
   cars.push(player);
 
   return {
     mode,
+    raceMode,
     track,
     trackId: trackDef.id,
     carId: playerDef.id,
     cars,
     player,
     particles: createParticleSystem(),
+    ghost: createGhostRecorder(),
+    ghostPose: null,
+    cornerWarning: null,
     countdownTimer: COUNTDOWN_SECONDS,
     lightsLit: 0,
     launchRpm: 0.25,
@@ -45,15 +57,40 @@ function showToast(race, text, duration = 2.0) {
   race.toastTimer = duration;
 }
 
+function updateCornerWarning(race) {
+  const p = race.player;
+  if (race.mode !== 'racing' || p.kmh < 130) {
+    race.cornerWarning = null;
+    return;
+  }
+  const samples = race.track.samples;
+  const count = race.track.sampleCount;
+  let peak = 0;
+  for (let i = 10; i <= 28; i += 2) {
+    const c = samples[(p.trackIndex + i) % count].curvature;
+    if (Math.abs(c) > Math.abs(peak)) peak = c;
+  }
+  if (Math.abs(peak) > 0.16) {
+    race.cornerWarning = {
+      dir: peak > 0 ? 1 : -1,
+      label: Math.abs(peak) > 0.23 ? 'HAIRPIN · BRAKE' : 'SHARP TURN',
+    };
+  } else {
+    race.cornerWarning = null;
+  }
+}
+
 function updateLapProgress(car, race) {
   const s = race.track.samples[car.trackIndex].s;
   if (s > 0.2 && s < 0.45) car.checkpointMask |= 1;
   if (s > 0.45 && s < 0.72) car.checkpointMask |= 2;
   if (s > 0.72 && s < 0.92) car.checkpointMask |= 4;
 
-  // Crossed start/finish line forward
   if (car.lastS > 0.85 && s < 0.15 && car.checkpointMask === 7) {
     car.checkpointMask = 0;
+    if (car.isPlayer && race.raceMode === 'timetrial') {
+      commitGhostLap(race.ghost, car.lapTime);
+    }
     if (car.bestLap === null || car.lapTime < car.bestLap) {
       car.bestLap = car.lapTime;
       if (car.isPlayer && car.lap > 1) {
@@ -65,7 +102,7 @@ function updateLapProgress(car, race) {
       car.finished = true;
       car.finishTime = race.raceTime;
       if (car.isPlayer) {
-        emitConfetti(race.particles, car.x, car.y, 90);
+        emitConfetti(race.particles, car.x, car.y, 90, car.elev);
         race.events.push('finish');
       }
     } else {
@@ -95,8 +132,9 @@ function updateStandings(race) {
   const refCar = playerIdx === 0 ? race.standings[1] : race.standings[0];
   if (refCar) {
     const progressDiff = race.player.totalProgress - refCar.totalProgress;
-    const approxLapSec = 26;
-    race.deltaSeconds = progressDiff * approxLapSec;
+    race.deltaSeconds = progressDiff * 26;
+  } else {
+    race.deltaSeconds = 0;
   }
 }
 
@@ -152,6 +190,9 @@ export function stepRace(race, playerControls, dt) {
       if (car.isPlayer && race.mode === 'racing' && !car.finished) {
         car.lapTime += dt;
         stepCarPhysics(car, playerControls, race.track, dt, race.particles);
+        if (race.raceMode === 'timetrial') {
+          recordGhostSample(race.ghost, car, car.lapTime, dt);
+        }
       } else {
         const aiCtrl = computeAiControls(car, race.cars, race.track);
         if (race.mode === 'racing') car.lapTime += dt;
@@ -162,13 +203,19 @@ export function stepRace(race, playerControls, dt) {
       }
     }
 
+    if (race.raceMode === 'timetrial' && race.mode === 'racing' && race.ghost.best) {
+      race.ghostPose = sampleGhostPose(race.ghost.best, race.player.lapTime);
+    } else {
+      race.ghostPose = null;
+    }
+
     resolveCarCollisions(race.cars, race.particles);
     stepParticles(race.particles, dt);
     updateStandings(race);
+    updateCornerWarning(race);
 
     if (race.mode === 'racing' && race.player.finished) {
       race.mode = 'finished';
-      // Assign realistic finish times to rivals still on track based on remaining progress
       for (let i = 0; i < race.standings.length; i += 1) {
         const c = race.standings[i];
         if (!c.finished) {

@@ -1,5 +1,9 @@
 export const FIXED_DT = 1 / 60;
 export const TOTAL_LAPS = 3;
+export const WORLD_SCALE = 0.1;
+
+export const CAMERA_MODES = ['chase', 'hood', 'heli'];
+export const RACE_MODES = ['gp', 'timetrial'];
 
 export const SURFACE = {
   ASPHALT: 'asphalt',

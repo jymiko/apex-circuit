@@ -49,8 +49,8 @@ export function updateDriftAndBoost(car, controls, surface, dt, particles) {
 
     if (car.prevRearL && car.prevRearR) {
       const alpha = car.drifting ? 0.58 : 0.32;
-      emitSkid(particles, car.prevRearL.x, car.prevRearL.y, rlX, rlY, alpha);
-      emitSkid(particles, car.prevRearR.x, car.prevRearR.y, rrX, rrY, alpha);
+      emitSkid(particles, car.prevRearL.x, car.prevRearL.y, car.prevRearL.z, rlX, rlY, car.elev, alpha);
+      emitSkid(particles, car.prevRearR.x, car.prevRearR.y, car.prevRearR.z, rrX, rrY, car.elev, alpha);
     }
 
     if (Math.random() < 0.72) {
@@ -63,7 +63,8 @@ export function updateDriftAndBoost(car, controls, surface, dt, particles) {
         -car.vy * 0.12 + (Math.random() - 0.5) * 28,
         smokeCol,
         7 + Math.random() * 4,
-        0.42
+        0.42,
+        car.elev + 0.35
       );
       emitSmoke(
         particles,
@@ -73,13 +74,14 @@ export function updateDriftAndBoost(car, controls, surface, dt, particles) {
         -car.vy * 0.12 + (Math.random() - 0.5) * 28,
         smokeCol,
         7 + Math.random() * 4,
-        0.42
+        0.42,
+        car.elev + 0.35
       );
     }
   }
 
-  car.prevRearL = { x: rlX, y: rlY };
-  car.prevRearR = { x: rrX, y: rrY };
+  car.prevRearL = { x: rlX, y: rlY, z: car.elev };
+  car.prevRearR = { x: rrX, y: rrY, z: car.elev };
 
   if (controls.boost && (car.boosting || car.boostCharge >= BOOST_MIN_USE)) {
     car.boosting = true;
