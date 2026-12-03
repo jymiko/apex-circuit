@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>APEX CIRCUIT</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="game-shell">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="hud-layer" class="hidden">
+        <div id="hud-top-left" class="hud-panel">
+          <div class="hud-pos-row">
+            <span id="hud-pos" class="pos-badge">P1</span>
+            <span class="pos-total">/ 6</span>
+            <span id="hud-lap" class="lap-badge">LAP 1 / 3</span>
+          </div>
+          <div class="hud-time-row">
+            <span id="hud-lap-time" class="mono">0:00.00</span>
+            <span id="hud-delta" class="delta-badge mono">+0.00s</span>
+          </div>
+          <div id="hud-track-name" class="hud-sub">CORALINE BAY GP</div>
+        </div>
+
+        <div id="hud-top-right" class="hud-panel map-panel">
+          <canvas id="minimap-canvas" width="172" height="128"></canvas>
+          <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)">SFX ON</button>
+        </div>
+
+        <div id="hud-bottom-left">
+          <div id="callout-card" class="hud-panel hidden">
+            <div id="callout-label" class="callout-label">DRIFT</div>
+            <div id="callout-value" class="callout-value mono">+250</div>
+            <div class="callout-bar-track">
+              <div id="callout-bar-fill" class="callout-bar-fill"></div>
+            </div>
+          </div>
+          <div id="toast-banner" class="toast-banner hidden">PERFECT LAUNCH!</div>
+        </div>
+
+        <div id="hud-bottom-right" class="hud-panel telemetry-panel">
+          <canvas id="tach-canvas" width="150" height="92"></canvas>
+          <div class="speed-cluster">
+            <div class="speed-row">
+              <span id="hud-speed" class="speed-num mono">0</span>
+              <span class="speed-unit">KM/H</span>
+            </div>
+            <div class="gear-boost-row">
+              <span id="hud-gear" class="gear-pill mono">N</span>
+              <div class="boost-meter">
+                <div id="hud-boost-fill" class="boost-fill"></div>
+              </div>
+              <span class="boost-tag">BOOST</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="menu-overlay" class="overlay">
+        <div class="menu-card">
+          <div class="menu-header">
+            <div>
+              <div class="brand-kicker">GRAND PRIX ARCADE SERIES</div>
+              <h1>APEX CIRCUIT</h1>
+            </div>
+            <div class="controls-strip">
+              <span><b>WASD / ARROWS</b> Drive</span>
+              <span><b>SPACE</b> Drift</span>
+              <span><b>SHIFT</b> Boost</span>
+              <span><b>R</b> Restart</span>
+            </div>
+          </div>
+
+          <div class="picker-section">
+            <div class="section-title">SELECT CIRCUIT</div>
+            <div id="track-grid" class="card-grid tracks-grid"></div>
+          </div>
+
+          <div class="picker-section">
+            <div class="section-title">SELECT MACHINE</div>
+            <div id="car-grid" class="card-grid cars-grid"></div>
+          </div>
+
+          <div class="menu-footer">
+            <button id="btn-race" class="primary-btn" type="button">START RACE</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="modal-card">
+          <h2>RACE PAUSED</h2>
+          <div class="modal-actions">
+            <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+            <button id="btn-garage-pause" class="secondary-btn" type="button">GARAGE</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="finish-overlay" class="overlay hidden">
+        <div class="finish-card">
+          <div class="finish-kicker" id="finish-track-label">CORALINE BAY GP · 3 LAPS</div>
+          <h2 id="finish-headline">1ST PLACE — VICTORY</h2>
+          <div id="finish-stats" class="finish-stats"></div>
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>POS</th>
+                <th>DRIVER</th>
+                <th>MACHINE</th>
+                <th>GAP / TIME</th>
+              </tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+          </table>
+          <div class="modal-actions">
+            <button id="btn-next-track" class="primary-btn" type="button">NEXT CIRCUIT</button>
+            <button id="btn-rematch" class="secondary-btn" type="button">REMATCH</button>
+            <button id="btn-garage-finish" class="secondary-btn" type="button">GARAGE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
